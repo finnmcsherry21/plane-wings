@@ -477,3 +477,122 @@ export function partName(id, spec) {
   const a = article(id, spec);
   return a ? a.name : id;
 }
+
+/** Parts worth reading next, shown as links at the foot of each card. */
+export const RELATED = {
+  wing: ["fuel", "root-fairing", "winglet"],
+  slat: ["krueger", "flap-in", "vortex-gen"],
+  krueger: ["slat", "nacelle", "inspect-light"],
+  "flap-in": ["flap-out", "canoe", "flaperon", "spoiler-ground"],
+  "flap-out": ["flap-in", "aileron", "canoe"],
+  flaperon: ["aileron", "flap-in", "flap-out"],
+  aileron: ["spoiler-flight", "flaperon", "vortex-gen", "static-wick"],
+  "spoiler-flight": ["spoiler-ground", "aileron"],
+  "spoiler-ground": ["spoiler-flight", "reverser", "gear-bay"],
+  winglet: ["nav-light", "strobe", "static-wick"],
+  nacelle: ["fan", "pylon", "reverser", "chevron"],
+  fan: ["nacelle", "reverser"],
+  pylon: ["nacelle", "wing"],
+  chevron: ["nacelle", "fan"],
+  reverser: ["spoiler-ground", "nacelle"],
+  fuel: ["wing", "fuel-vent", "fuel-dump"],
+  "fuel-vent": ["fuel", "fuel-dump"],
+  "fuel-dump": ["fuel", "fuel-vent"],
+  "nav-light": ["strobe", "beacon"],
+  strobe: ["nav-light", "beacon"],
+  "logo-light": ["landing-light", "turnoff-light"],
+  "landing-light": ["turnoff-light", "inspect-light"],
+  "turnoff-light": ["landing-light"],
+  "inspect-light": ["slat", "krueger"],
+  "static-wick": ["antenna-vhf", "aileron"],
+  "vortex-gen": ["aileron", "slat"],
+  "antenna-vhf": ["antenna-gps", "static-wick"],
+  "antenna-gps": ["antenna-vhf"],
+  pitot: ["antenna-vhf", "fuselage"],
+  canoe: ["flap-in", "flap-out"],
+  "root-fairing": ["wing", "gear-bay"],
+  "gear-bay": ["root-fairing", "spoiler-ground"],
+  beacon: ["strobe", "nav-light"],
+  fuselage: ["root-fairing", "inspect-light", "pitot"],
+};
+
+/** What the wing is doing in each flight phase, and why. */
+export const PHASE_NOTES = {
+  taxi: "Rolling to the runway. The wing is clean, the gear is down, and the engines are near idle. Many crews leave the flaps up until the before-takeoff checklist so slush and debris are not thrown into the mechanism. Strobes stay off so they do not dazzle the ramp.",
+  takeoff: "Full thrust down the runway. Flaps are at a takeoff setting — often flaps 5 on a 737 — with the slats part-way out and the Krueger flaps extended. That is enough extra lift to rotate at a sensible speed without so much drag that the climb suffers.",
+  climb: "Gear up, then flaps retracted on a schedule as speed builds. With the wing clean, angle of attack drops and the airplane accelerates. Landing lights usually stay on until 10,000 ft.",
+  cruise: "The cleanest the wing ever gets: everything stowed, low angle of attack, high Mach. The air at 37,000 ft is less than a third as dense as at sea level, so the wing needs a high true airspeed to make the same lift.",
+  approach: "Slats fully out, flaps at a landing setting (usually 30 or 40 on a 737), gear down. The wing is at its biggest and most cambered so the airplane can fly slowly. The lift arrow stays large even though airspeed is low.",
+  rollout: "On the runway after touchdown. Ground spoilers spring up to dump lift, the thrust reversers open, and the brakes do most of the work. With lift gone, the full weight sits on the tires — which is what the brakes need.",
+};
+
+/** One-line explanations for each view tool. */
+export const TOOL_NOTES = {
+  parts: "Every part on the wing, grouped by system, with a filter. The most reliable way to pick a small part on a phone.",
+  cutaway: "Ghosts the upper skin so you can see the fuel volume between the spars. The wing itself is the tank.",
+  geometry: "Labels span, sweep, dihedral, and chords on the model, and lists the planform numbers with an airfoil section.",
+  pressure: "Tints the skin by pressure: blue where it is lower than the surrounding air (mostly on top), amber where it is higher. The colors grow with lift.",
+  flow: "Streamlines over and under the wing, the spiral of the wingtip vortex, and a lift arrow that scales with the lift being made.",
+  airfoil: "Opens the lift-equation lab. Change angle of attack, airspeed, and altitude and watch lift and drag respond.",
+  stall: "Pushes the angle of attack past the stall so the upper-surface flow separates and the lift breaks down.",
+  night: "Dims the hangar so the nav lights, strobes, and landing beams stand out the way they do on a dark ramp.",
+};
+
+/** Plain-language definitions for the terms the cards use. */
+export const GLOSSARY = [
+  ["Angle of attack (α)", "The angle between the wing’s chord line and the oncoming air. More angle means more lift — up to the stall."],
+  ["Airfoil", "The cross-section shape of the wing: rounded nose, curved top, sharp trailing edge."],
+  ["Aspect ratio", "Span squared divided by area. Long, slender wings have a high aspect ratio and less induced drag."],
+  ["Boundary layer", "The thin, slow layer of air right against the skin. When it runs out of energy, the flow separates."],
+  ["Camber", "How curved the airfoil is. Flaps and slats add camber for low-speed lift."],
+  ["Chord", "The straight-line distance from leading edge to trailing edge at one spot along the span."],
+  ["CL (lift coefficient)", "A number that says how hard the wing is working, independent of size and speed. About 0.5 in cruise, over 2 with flaps out."],
+  ["Dihedral", "The upward tilt of the wing from root to tip, seen from the front. It helps the airplane level its own wings."],
+  ["Fowler flap", "A flap that slides aft before it rotates down, adding area as well as camber."],
+  ["Induced drag", "The cost of making lift, carried away in the wingtip vortices. Largest when slow and heavy."],
+  ["Knots (kt)", "Nautical miles per hour. 1 kt ≈ 1.85 km/h ≈ 0.51 m/s."],
+  ["Leading / trailing edge", "The front edge of the wing, which meets the air first, and the sharp rear edge where the air leaves."],
+  ["Mach (M)", "Speed as a fraction of the local speed of sound. Airliners cruise around M0.78–0.85."],
+  ["Spar", "A beam running along the span inside the wing. Front and rear spars form the wing box."],
+  ["Stall", "When the angle of attack gets so high that the upper-surface flow separates and lift falls off. It is about angle, not speed."],
+  ["Sweep", "How far the wing angles back from the fuselage. Sweep delays shock waves at high Mach."],
+  ["Taper", "Tip chord divided by root chord. A strongly tapered wing gets narrower toward the tip."],
+  ["Wet wing", "A wing whose sealed structure is itself the fuel tank, with no separate bladder."],
+];
+
+/** Airplane-level overview, opened from the first chip and the welcome screen. */
+export function overview(spec) {
+  const is737 = spec.id === "b738";
+  return {
+    kicker: `Boeing ${spec.family}`,
+    name: `Boeing ${spec.name}`,
+    lede: is737
+      ? "A short- to medium-haul single-aisle jet carrying roughly 160–189 passengers. Its aluminum wing is compact and moderately swept, and packed with high-lift devices so the airplane can use shorter runways."
+      : "A long-range twin-aisle jet carrying roughly 240 passengers up to about 13,500 km. Its carbon-fiber wing is long, thin, and highly swept for efficient cruise near Mach 0.85, and it visibly flexes upward in flight.",
+    rows: [
+      ["Span", spec.spanTips !== spec.spanRef ? `${spec.spanRef.toFixed(2)} m (${spec.spanTips.toFixed(2)} m with winglets)` : `${spec.spanRef.toFixed(2)} m`],
+      ["Wing area", `${spec.area.toFixed(1)} m²`],
+      ["Sweep", `${spec.sweep.toFixed(1)}° at quarter chord`],
+      ["Aspect ratio", spec.aspect.toFixed(2)],
+      ["Max takeoff weight", `${spec.mtowKg.toLocaleString("en-US")} kg`],
+      ["Usable fuel", `${spec.fuelLiters.toLocaleString("en-US")} L`],
+      ["Engines", `${spec.engineName}, ${spec.fanInches} in fan`],
+      ["Wing structure", is737 ? "Aluminum alloy" : "Carbon-fiber composite"],
+    ],
+    differs: is737
+      ? [
+          "Krueger flaps on the inboard leading edge, next to the engine.",
+          "Split-scimitar winglets at the tips.",
+          "A flat-bottomed engine inlet, squeezed in for ground clearance.",
+          "Roll comes from outboard ailerons and flight spoilers — no flaperon.",
+          "No fuel jettison system.",
+        ]
+      : [
+          "Slats along almost the whole leading edge — no Krueger flaps.",
+          "A raked wingtip instead of a winglet.",
+          "An inboard flaperon that works as both flap and aileron.",
+          "Chevrons on the engine nacelles to cut jet noise.",
+          "Fuel jettison nozzles near the outboard trailing edge.",
+        ],
+  };
+}

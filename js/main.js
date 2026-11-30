@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { createAircraft, makeRadialTexture } from "./aircraft.js";
 import { PHASES, forces, samplePhase } from "./aero.js";
-import { GROUPS, MODELS, article, partName } from "./content.js";
+import { GLOSSARY, GROUPS, MODELS, PHASE_NOTES, RELATED, TOOL_NOTES, article, overview, partName } from "./content.js";
 import { foil } from "./geom.js";
 
 const $ = (id) => document.getElementById(id);
@@ -150,15 +150,30 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 
+const wide = window.matchMedia("(min-width: 1024px) and (min-height: 560px)");
+
+function openSheetEl() {
+  return [...document.querySelectorAll(".sheet")].find((el) => !el.hidden) || null;
+}
+
+/** On wide screens the sheet is a side panel, so the wing shifts left instead of up. */
+function sidePanelWidth() {
+  const sheet = openSheetEl();
+  if (!wide.matches || !sheet) return 0;
+  const r = sheet.getBoundingClientRect();
+  return Math.max(0, window.innerWidth - r.left);
+}
+
 function visibleBand() {
   const header = document.querySelector(".top")?.getBoundingClientRect();
   const dock = $("dock")?.getBoundingClientRect();
-  const sheet = [...document.querySelectorAll(".sheet")].find((el) => !el.hidden);
+  const sheet = openSheetEl();
   const top = (header?.bottom || 0) + 4;
-  const sheetTop = sheet ? sheet.getBoundingClientRect().top : Infinity;
+  const sheetTop = sheet && !wide.matches ? sheet.getBoundingClientRect().top : Infinity;
   const dockTop = dock ? dock.top : window.innerHeight;
   const bottom = Math.min(dockTop, sheetTop) - 6;
-  return { top, bottom, height: Math.max(64, bottom - top) };
+  const right = window.innerWidth - sidePanelWidth();
+  return { top, bottom, height: Math.max(64, bottom - top), left: 0, right, width: Math.max(160, right) };
 }
 
 function aimIntoBand() {
@@ -167,7 +182,8 @@ function aimIntoBand() {
   const mid = window.innerHeight / 2;
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
-  camera.setViewOffset(w, h, 0, mid - goal, w, h);
+  const xShift = (w - band.right) / 2;
+  camera.setViewOffset(w, h, xShift, mid - goal, w, h);
   camera.updateProjectionMatrix();
 }
 
@@ -187,10 +203,10 @@ function frameCamera(spec, side, reset) {
     return;
   }
   resize();
-  const aspect = Math.max(0.2, camera.aspect);
+  const band = visibleBand();
+  const aspect = Math.max(0.2, camera.aspect * (band.width / Math.max(1, window.innerWidth)));
   const vFov = THREE.MathUtils.degToRad(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
-  const band = visibleBand();
   const span = s * 1.35;
   const distW = span / 2 / Math.tan(hFov / 2) / 0.82;
   const bandFrac = Math.max(0.28, band.height / window.innerHeight);
@@ -233,8 +249,27 @@ function mount(id) {
   frameCamera(aircraft.spec, state.side, true);
   renderGeo();
   renderParts($("parts-filter").value);
-  if (state.part) selectPart(state.part, false);
+  renderSubtitle();
+  if (state.part === "overview") {
+    if (!$("sheet").hidden) showOverview();
+    else state.part = null;
+  } else if (state.part) selectPart(state.part, false);
   else aircraft.highlight(null);
+}
+
+function renderSubtitle() {
+  const el = $("subtitle");
+  if (el && aircraft) el.textContent = `Boeing ${aircraft.spec.name} · ${state.side} wing`;
+  const btn = $("overview-open");
+  if (btn && aircraft) btn.textContent = `About the ${aircraft.spec.name}`;
+}
+
+function setModel(id) {
+  state.modelId = id;
+  document.querySelectorAll("[data-model]").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.model === id));
+  });
+  mount(id);
 }
 
 function snapshot() {
@@ -404,12 +439,42 @@ function project(obj, el) {
   el.style.transform = `translate(-50%, -130%) translate(${x}px, ${y}px)`;
 }
 
+const readoutCache = {};
+function put(id, text) {
+  if (readoutCache[id] === text) return false;
+  readoutCache[id] = text;
+  const el = $(id);
+  if (el) el.textContent = text;
+  return true;
+}
+
+function configSummary(p) {
+  const bits = [];
+  bits.push(p.flap > 0.5 ? `Flaps ${Math.round(p.flap)}°` : "Flaps up");
+  bits.push(p.slat > 0.5 ? (p.slatSlide > 0.8 ? "Slats full" : "Slats mid") : "Slats in");
+  bits.push(p.gear > 0.5 ? "Gear down" : "Gear up");
+  if (p.groundSpoiler > 5) bits.push("Ground spoilers up");
+  else if (p.flightSpoiler > 3) bits.push("Speedbrake out");
+  if (p.reverser > 0.5) bits.push("Reversers open");
+  return bits.join(" · ");
+}
+
 function renderReadout(sample) {
   const a = sample.aero;
-  const mach = a.mach > 0.4 ? `  ·  M${a.mach.toFixed(2)}` : "";
-  $("readout").textContent = `${sample.phase.name}  ·  α ${sample.aoa.toFixed(1)}°  ·  ${Math.round(sample.ktas)} kt${mach}  ·  CL ${a.cl.toFixed(2)}  ·  L ${(a.lift / 1000).toFixed(0)} kN`;
-  const phaseBtn = $("phase-toggle");
-  if (phaseBtn) phaseBtn.textContent = sample.phase.name;
+  const mach = a.mach > 0.4 ? ` · M${a.mach.toFixed(2)}` : "";
+  const liftShare = a.weight > 0 ? Math.round((a.lift / a.weight) * 100) : 0;
+  put("r-phase", sample.phase.name);
+  put("r-aoa", `${sample.aoa.toFixed(1)}°`);
+  put("r-speed", `${Math.round(sample.ktas)} kt${mach}`);
+  put("r-alt", sample.altFt < 50 ? "Ground" : `${(Math.round(sample.altFt / 100) * 100).toLocaleString("en-US")} ft`);
+  put("r-cl", a.cl.toFixed(2));
+  put("r-lift", `${(a.lift / 1000).toFixed(0)} kN · ${liftShare}% MTOW`);
+  put("phase-toggle", sample.phase.name);
+  put("phase-title", sample.phase.name);
+  const noteChanged = put("phase-note", PHASE_NOTES[sample.phase.id] || "");
+  const cfgChanged = put("phase-config", configSummary(sample.phase));
+  if ((noteChanged || cfgChanged) && !$("phase-panel").hidden) syncChrome();
+  $("readout").classList.toggle("stalled", a.stalled);
   $("stall-banner").hidden = !a.stalled;
   const ticks = document.querySelectorAll(".ticks button");
   ticks.forEach((btn) => {
@@ -594,6 +659,15 @@ function renderChips() {
   if (!row || !aircraft) return;
   const spec = aircraft.spec;
   row.innerHTML = "";
+  const intro = document.createElement("button");
+  intro.type = "button";
+  intro.dataset.part = "overview";
+  intro.className = "chip-intro";
+  intro.setAttribute("role", "option");
+  intro.setAttribute("aria-selected", String(state.part === "overview"));
+  intro.textContent = `About the ${spec.name}`;
+  intro.addEventListener("click", () => showOverview());
+  row.appendChild(intro);
   for (const group of GROUPS) {
     for (const id of group.ids) {
       if (!spec.has.includes(id)) continue;
@@ -644,30 +718,131 @@ function renderParts(filter = "") {
   }
 }
 
+function fittedOrder() {
+  const spec = aircraft.spec;
+  return GROUPS.flatMap((g) => g.ids).filter((id) => spec.has.includes(id));
+}
+
+function groupOf(id) {
+  return GROUPS.find((g) => g.ids.includes(id))?.name || "";
+}
+
+function showCard(html) {
+  const body = $("sheet-body");
+  body.innerHTML = html;
+  body.scrollTop = 0;
+  if ($("sheet").hidden) openSheet("sheet");
+}
+
+function bindCardLinks() {
+  for (const btn of $("sheet-body").querySelectorAll("[data-go]")) {
+    btn.addEventListener("click", () => selectPart(btn.dataset.go));
+  }
+  for (const btn of $("sheet-body").querySelectorAll("[data-switch]")) {
+    btn.addEventListener("click", () => {
+      const part = state.part;
+      setModel(btn.dataset.switch);
+      if (part && part !== "overview") selectPart(part);
+    });
+  }
+  $("sheet-body").querySelector("[data-start='flight']")?.addEventListener("click", () => {
+    closeSheets();
+    setDrawer("phase");
+  });
+}
+
+function stepPart(dir) {
+  if (!aircraft) return;
+  const order = fittedOrder();
+  if (state.part === "overview" || !state.part) {
+    selectPart(dir > 0 ? order[0] : order[order.length - 1]);
+    return;
+  }
+  const i = order.indexOf(state.part);
+  const next = order[(i + dir + order.length) % order.length];
+  selectPart(next);
+}
+
 function selectPart(id, open = true, point = null) {
+  if (id === "overview") {
+    showOverview();
+    return;
+  }
   state.part = id;
   aircraft.highlight(id);
   markChip(id);
-  const info = article(id, aircraft.spec);
+  const spec = aircraft.spec;
+  const info = article(id, spec);
   if (!info) return;
   if (id === "fuel") setToggle("cutaway", true);
   aircraft.object.updateMatrixWorld(true);
   focusWorld = point || aircraft.focusOf(id);
-  $("sheet-body").innerHTML = `
-    <p class="kicker">${info.kicker}</p>
-    ${info.fitted ? "" : `<p class="unfitted">Not installed on the ${aircraft.spec.name}</p>`}
+  const order = fittedOrder();
+  const i = order.indexOf(id);
+  const prev = order[(i - 1 + order.length) % order.length];
+  const next = order[(i + 1) % order.length];
+  const related = (RELATED[id] || []).filter((r) => spec.has.includes(r));
+  const otherId = spec.id === "b738" ? "b788" : "b738";
+  const position = i >= 0 ? `${i + 1} of ${order.length}` : "Not on this airplane";
+  const html = `
+    <p class="kicker"><span>${info.kicker}</span><span class="count">${position}</span></p>
+    ${info.fitted ? "" : `<p class="unfitted">Not installed on the ${spec.name} <button type="button" class="inline" data-switch="${otherId}">See it on the ${info.other}</button></p>`}
     <h3 id="sheet-title">${info.name}</h3>
     <p class="lede">${info.lede}</p>
-    <h4>What it does</h4><p>${info.does}</p>
-    <h4>When it moves</h4><p>${info.when}</p>
-    <h4>Approximate size</h4><p>${info.size}</p>
+    <section class="card-grid">
+      <div><h4>What it does</h4><p>${info.does}</p></div>
+      <div><h4>When it moves</h4><p>${info.when}</p></div>
+      <div><h4>Approximate size</h4><p>${info.size}</p></div>
+    </section>
     <aside class="fact"><strong>Field note</strong><p>${info.fact}</p></aside>
-    <p class="fine">${info.footnote}</p>`;
+    ${related.length ? `<h4>Related parts</h4><div class="related">${related.map((r) => `<button type="button" data-go="${r}">${partName(r, spec)}</button>`).join("")}</div>` : ""}
+    <nav class="pager" aria-label="Step through parts">
+      <button type="button" data-go="${prev}"><span aria-hidden="true">←</span> ${partName(prev, spec)}</button>
+      <button type="button" data-go="${next}">${partName(next, spec)} <span aria-hidden="true">→</span></button>
+    </nav>
+    <p class="fine">${info.footnote} Group: ${groupOf(id)}.</p>`;
   $("live").textContent = `${info.name}. ${info.lede}`;
   if (open) {
-    openSheet("sheet");
-    requestAnimationFrame(() => revealSelection(focusWorld));
+    showCard(html);
+    bindCardLinks();
+    requestAnimationFrame(() => {
+      if (focusWorld) revealSelection(focusWorld);
+      else frameCamera(aircraft.spec, state.side, true);
+    });
+  } else {
+    $("sheet-body").innerHTML = html;
+    bindCardLinks();
   }
+}
+
+function showOverview() {
+  const spec = aircraft.spec;
+  const o = overview(spec);
+  const otherId = spec.id === "b738" ? "b788" : "b738";
+  const otherName = MODELS[otherId].name;
+  state.part = "overview";
+  aircraft.highlight(null);
+  markChip("overview");
+  focusWorld = null;
+  showCard(`
+    <p class="kicker"><span>${o.kicker}</span></p>
+    <h3 id="sheet-title">${o.name}</h3>
+    <p class="lede">${o.lede}</p>
+    <dl class="spec-table">${o.rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+    <h4>What sets this wing apart from the ${otherName}</h4>
+    <ul class="differs">${o.differs.map((d) => `<li>${d}</li>`).join("")}</ul>
+    <h4>Where to start</h4>
+    <div class="related">
+      <button type="button" data-go="wing">The wing box</button>
+      <button type="button" data-go="slat">Leading-edge slats</button>
+      <button type="button" data-go="flap-in">Trailing-edge flaps</button>
+      <button type="button" data-start="flight">Fly a flight</button>
+      <button type="button" data-switch="${otherId}">Switch to the ${otherName}</button>
+    </div>
+    <p class="fine">${spec.name} figures are approximate published values. See Help → About for how the model is built.</p>`);
+  $("live").textContent = `${o.name}. ${o.lede}`;
+  bindCardLinks();
+  requestAnimationFrame(() => frameCamera(spec, state.side, true));
 }
 
 function sheetRestHeight() {
@@ -695,6 +870,7 @@ function openSheet(id) {
   if (partsBtn) partsBtn.setAttribute("aria-pressed", String(id === "parts-sheet"));
   if (airBtn) airBtn.setAttribute("aria-pressed", String(id === "lab-sheet"));
   syncChrome();
+  if (wide.matches && aircraft && id !== "sheet") frameCamera(aircraft.spec, state.side, true);
 }
 
 function closeSheets() {
@@ -747,6 +923,92 @@ function setToggle(name, value) {
     floorMat.opacity = value ? 0.35 : 0.9;
   }
   if (name === "flow" || name === "stall") flowKey = "";
+  renderLegend();
+}
+
+const LEGEND = {
+  flow: () => `<span class="sw line"></span>Streamlines <span class="sw dots"></span>Tip vortex <span class="sw arrow"></span>Lift`,
+  pressure: () => `<span class="sw grad"></span>Low → high pressure`,
+  cutaway: () => `<span class="sw fuel"></span>Fuel volume between the spars`,
+  geometry: () => `<span class="sw tag"></span>Dimensions on the model`,
+  stall: () => `<span class="sw stall"></span>Flow separated · lift falling`,
+  night: () => `<span class="sw nav-r"></span>Left nav <span class="sw nav-g"></span>Right nav <span class="sw strobe"></span>Strobe`,
+};
+const LEGEND_NAMES = { flow: "Airflow", pressure: "Pressure", cutaway: "Cutaway", geometry: "Geometry", stall: "Stall", night: "Night" };
+
+function renderLegend() {
+  const box = $("legend");
+  if (!box) return;
+  const on = Object.keys(LEGEND).filter((k) => state[k]);
+  box.hidden = !on.length;
+  box.innerHTML = on.map((k) => `<p><b>${LEGEND_NAMES[k]}</b> ${LEGEND[k]()}</p>`).join("");
+}
+
+function noteTool(name) {
+  const note = $("tool-note");
+  if (!note || !TOOL_NOTES[name]) return;
+  const label = name === "flow" ? "Airflow" : name.charAt(0).toUpperCase() + name.slice(1);
+  const isLayer = name in LEGEND;
+  const status = isLayer ? (state[name] ? " — on" : " — off") : "";
+  note.innerHTML = `<b>${label}${status}.</b> ${TOOL_NOTES[name]}`;
+  syncChrome();
+}
+
+function renderGlossary() {
+  const box = $("glossary");
+  if (!box) return;
+  box.innerHTML = GLOSSARY.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join("");
+}
+
+function bindHelpTabs() {
+  const tabs = [...document.querySelectorAll("#help [role='tab']")];
+  const pick = (tab) => {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      $(t.getAttribute("aria-controls")).hidden = !on;
+    }
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => pick(tab));
+    tab.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = tabs[(i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+      pick(next);
+      next.focus();
+    });
+  });
+  pick(tabs[0]);
+}
+
+const SEEN_KEY = "wing-atlas:welcomed";
+function maybeWelcome() {
+  let seen = false;
+  try {
+    seen = localStorage.getItem(SEEN_KEY) === "1";
+  } catch {}
+  if (seen || new URLSearchParams(location.search).has("nowelcome")) return;
+  const dlg = $("welcome");
+  dlg.showModal();
+  dlg.addEventListener(
+    "close",
+    () => {
+      try {
+        localStorage.setItem(SEEN_KEY, "1");
+      } catch {}
+    },
+    { once: true },
+  );
+}
+
+function startFrom(kind) {
+  $("welcome").close();
+  if (kind === "overview") showOverview();
+  if (kind === "flight") setDrawer("phase");
+  if (kind === "parts") openSheet("parts-sheet");
 }
 
 function applyPhase(t, fromSlider) {
@@ -809,13 +1071,7 @@ function boot() {
     state,
     select: (id) => selectPart(id),
     setPhase: (t) => applyPhase(t, false),
-    setModel: (id) => {
-      state.modelId = id;
-      mount(id);
-      document.querySelectorAll("[data-model]").forEach((b) => {
-        b.setAttribute("aria-pressed", String(b.dataset.model === id));
-      });
-    },
+    setModel: (id) => setModel(id),
     pose(px, py, pz, tx, ty, tz) {
       camera.position.set(px, py, pz);
       controls.target.set(tx, ty, tz);
@@ -915,11 +1171,7 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 document.querySelectorAll("[data-model]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    state.modelId = btn.dataset.model;
-    document.querySelectorAll("[data-model]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
-    mount(state.modelId);
-  });
+  btn.addEventListener("click", () => setModel(btn.dataset.model));
 });
 document.querySelectorAll("[data-side]").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -932,11 +1184,13 @@ document.querySelectorAll("[data-side]").forEach((btn) => {
     aircraft.setSide(next);
     flowKey = "";
     document.querySelectorAll("[data-side]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    renderSubtitle();
   });
 });
 document.querySelectorAll("[data-tool]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const tool = btn.dataset.tool;
+    noteTool(tool);
     if (tool === "parts") {
       if ($("parts-sheet").hidden) openSheet("parts-sheet");
       else closeSheets();
@@ -956,13 +1210,17 @@ document.querySelectorAll("[data-tool]").forEach((btn) => {
       if (state.altFt == null) state.altFt = 2000;
     }
     if (tool === "stall" && !state.stall) state.aoa = null;
+    noteTool(tool);
   });
 });
 $("phase").addEventListener("input", () => applyPhase(Number($("phase").value), true));
 document.querySelectorAll("[data-phase]").forEach((btn) => {
   btn.addEventListener("click", () => applyPhase(Number(btn.dataset.phase), false));
 });
-$("night").addEventListener("click", () => setToggle("night", !state.night));
+$("night").addEventListener("click", () => {
+  setToggle("night", !state.night);
+  noteTool("night");
+});
 $("phase-toggle").addEventListener("click", () => {
   setDrawer($("phase-panel").hidden ? "phase" : null);
 });
@@ -972,14 +1230,16 @@ $("tools-toggle").addEventListener("click", () => {
 for (const id of ["sheet", "parts-sheet", "lab-sheet"]) bindSheetDrag($(id));
 syncChrome();
 document.querySelectorAll("[data-close]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    $(btn.dataset.close).hidden = true;
-    if (btn.dataset.close === "parts-sheet") document.querySelector('[data-tool="parts"]').setAttribute("aria-pressed", "false");
-    if (btn.dataset.close === "lab-sheet") document.querySelector('[data-tool="airfoil"]').setAttribute("aria-pressed", "false");
-  });
+  btn.addEventListener("click", () => closeSheets());
 });
 $("parts-filter").addEventListener("input", () => renderParts($("parts-filter").value));
 $("help-open").addEventListener("click", () => $("help").showModal());
+$("overview-open").addEventListener("click", () => showOverview());
+document.querySelectorAll("[data-start]").forEach((btn) => {
+  if (btn.closest("#welcome")) btn.addEventListener("click", () => startFrom(btn.dataset.start));
+});
+renderGlossary();
+bindHelpTabs();
 
 for (const [id, key] of [
   ["lab-aoa", "aoa"],
@@ -995,7 +1255,10 @@ for (const [id, key] of [
 
 window.addEventListener("keydown", (e) => {
   if (e.target.matches("input, textarea")) return;
+  if (document.querySelector("dialog[open]")) return;
   if (e.key === "Escape") closeSheets();
+  if (e.key === "ArrowRight") stepPart(1);
+  if (e.key === "ArrowLeft") stepPart(-1);
   if (e.key === "n" || e.key === "N") setToggle("night", !state.night);
   if (e.key === "g" || e.key === "G") setToggle("geometry", !state.geometry);
   if (e.key === "l" || e.key === "L") document.querySelector('[data-side="left"]').click();
@@ -1005,6 +1268,8 @@ window.addEventListener("keydown", (e) => {
 
 try {
   boot();
+  renderLegend();
+  maybeWelcome();
 } catch (err) {
   console.error(err);
   const box = $("boot-error");

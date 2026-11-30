@@ -29,11 +29,15 @@
             <path d="M14 31 L12 36" stroke="currentColor" stroke-width="1.4" />
           </svg>
           <div>
-            <p class="eyebrow">Field guide</p>
+            <p class="eyebrow">Wing field guide</p>
             <h1>Wing Atlas</h1>
+            <p id="subtitle" class="subtitle">Boeing 737-800 · right wing</p>
           </div>
         </div>
-        <button type="button" id="help-open" class="ghost icon-btn" aria-label="How to use this guide">?</button>
+        <div class="top-actions">
+          <button type="button" id="overview-open" class="ghost">About this jet</button>
+          <button type="button" id="help-open" class="ghost icon-btn" aria-label="Help and glossary">?</button>
+        </div>
       </header>
 
       <div class="stage">
@@ -45,6 +49,7 @@
         <p id="pick-tag" hidden></p>
         <div id="stall-banner" class="banner" hidden>Stall — upper flow has separated and lift is falling off</div>
         <p id="hint" class="hint">Drag to orbit · pinch to zoom · tap any part</p>
+        <aside id="legend" class="legend" aria-label="What the layers show"></aside>
 
         <aside id="geo-card" hidden>
           <canvas id="geo-canvas" width="180" height="104" aria-hidden="true"></canvas>
@@ -53,10 +58,21 @@
       </div>
 
       <div class="dock" id="dock">
-        <p id="readout" class="readout" aria-live="polite"></p>
+        <dl id="readout" class="readout">
+          <div title="Which part of the flight the wing is set up for"><dt>Phase</dt><dd id="r-phase">—</dd></div>
+          <div title="Angle of attack: the angle between the wing and the oncoming air"><dt>Angle α</dt><dd id="r-aoa">—</dd></div>
+          <div title="True airspeed in knots, with Mach number at high speed"><dt>Speed</dt><dd id="r-speed">—</dd></div>
+          <div title="Pressure altitude in feet"><dt>Altitude</dt><dd id="r-alt">—</dd></div>
+          <div title="Lift coefficient: how hard the wing is working"><dt>C<sub>L</sub></dt><dd id="r-cl">—</dd></div>
+          <div title="Lift from both wings, and as a share of maximum takeoff weight"><dt>Lift</dt><dd id="r-lift">—</dd></div>
+        </dl>
         <div id="chips" class="chips" role="listbox" aria-label="Quick part list"></div>
         <div id="phase-panel" class="drawer" hidden>
-          <p id="phase-note" class="drawer-note">Surfaces follow the phase. Drag the slider or tap a stop.</p>
+          <div class="drawer-head">
+            <p id="phase-title" class="drawer-title">Takeoff</p>
+            <p id="phase-config" class="config"></p>
+          </div>
+          <p id="phase-note" class="drawer-note"></p>
           <input id="phase" type="range" min="0" max="5" step="0.01" value="1" aria-label="Flight phase, from taxi to landing rollout" />
           <div class="ticks" role="group" aria-label="Jump to a phase">
             <button type="button" data-phase="0">Taxi</button>
@@ -67,15 +83,18 @@
             <button type="button" data-phase="5">Rollout</button>
           </div>
         </div>
-        <div id="tools-panel" class="drawer tools" role="toolbar" aria-label="View tools" hidden>
-          <button type="button" data-tool="parts" aria-pressed="false">Parts</button>
-          <button type="button" data-tool="cutaway" aria-pressed="false">Cutaway</button>
-          <button type="button" data-tool="geometry" aria-pressed="false">Geometry</button>
-          <button type="button" data-tool="pressure" aria-pressed="false">Pressure</button>
-          <button type="button" data-tool="flow" aria-pressed="true">Airflow</button>
-          <button type="button" data-tool="airfoil" aria-pressed="false">Airfoil</button>
-          <button type="button" data-tool="stall" aria-pressed="false">Stall</button>
-          <button type="button" id="night" aria-pressed="false">Night</button>
+        <div id="tools-panel" class="drawer" hidden>
+          <div class="tools" role="toolbar" aria-label="View tools">
+            <button type="button" data-tool="parts" aria-pressed="false">Parts</button>
+            <button type="button" data-tool="cutaway" aria-pressed="false">Cutaway</button>
+            <button type="button" data-tool="geometry" aria-pressed="false">Geometry</button>
+            <button type="button" data-tool="pressure" aria-pressed="false">Pressure</button>
+            <button type="button" data-tool="flow" aria-pressed="true">Airflow</button>
+            <button type="button" data-tool="airfoil" aria-pressed="false">Airfoil</button>
+            <button type="button" data-tool="stall" aria-pressed="false">Stall</button>
+            <button type="button" id="night" data-note="night" aria-pressed="false">Night</button>
+          </div>
+          <p id="tool-note" class="drawer-note" aria-live="polite">Tools add layers to the wing. Tap one to switch it on, tap again to switch it off.</p>
         </div>
         <div class="bar" role="toolbar" aria-label="Airplane and panels">
           <div class="seg" role="group" aria-label="Airplane">
@@ -134,20 +153,45 @@
         </div>
       </section>
 
-      <dialog id="help">
-        <h2>How to look at a wing</h2>
-        <ul>
-          <li>One finger orbits. Pinch, or the scroll wheel, zooms. Two fingers pan.</li>
-          <li>Tap a part, or flick the chip row along the bottom. Drag the card up to read more, or down to put it away.</li>
-          <li>Takeoff, on the bottom bar, opens the phase slider. Tools opens airflow, stall, night, and the rest.</li>
-          <li>Airflow draws streamlines, tip vortices, and a lift arrow. Pressure tints low pressure blue and high pressure amber.</li>
-          <li>Geometry labels span, sweep, dihedral, chords, taper, and aspect ratio, and draws the airfoil with its camber line.</li>
-          <li>Stall forces the angle of attack past the break so the upper flow lets go.</li>
-          <li>Night makes the strobes, nav lights, and beams readable. Strobes double-flash. Left wing is red, right wing is green.</li>
-          <li>Keys: 1–6 phases, L/R side, N night, G geometry, Esc closes a panel.</li>
-        </ul>
-        <p class="fine">Figures are for learning. They are not a flight manual, a maintenance document, or an approved drawing.</p>
+      <dialog id="help" aria-labelledby="help-title">
+        <h2 id="help-title">Help</h2>
+        <div class="tabs" role="tablist" aria-label="Help sections">
+          <button type="button" role="tab" id="tab-use" aria-controls="pane-use" aria-selected="true">Using it</button>
+          <button type="button" role="tab" id="tab-terms" aria-controls="pane-terms" aria-selected="false">Glossary</button>
+          <button type="button" role="tab" id="tab-about" aria-controls="pane-about" aria-selected="false">About</button>
+        </div>
+        <div id="pane-use" role="tabpanel" aria-labelledby="tab-use" class="pane">
+          <ul class="steps">
+            <li><b>Look around.</b> One finger, or the mouse, orbits. Pinch or scroll to zoom. Two fingers, or right-drag, pan.</li>
+            <li><b>Pick a part.</b> Tap it on the model, flick through the chip row, or open <i>Tools → Parts</i> for the full list. Each card explains what the part does, when it moves, and how big it is.</li>
+            <li><b>Fly a flight.</b> The phase button on the bottom bar opens a slider from taxi to landing rollout. Flaps, slats, spoilers, gear, lights, and reversers move to match.</li>
+            <li><b>Add layers.</b> <i>Tools</i> switches on airflow, pressure, geometry, the fuel cutaway, a forced stall, and night lighting. A legend above the bar says what you are seeing.</li>
+            <li><b>Compare.</b> 737 and 787 swap airplanes. L and R swap wings — the left nav light is red, the right one green.</li>
+            <li><b>Keys.</b> <kbd>1</kbd>–<kbd>6</kbd> phases · <kbd>L</kbd>/<kbd>R</kbd> side · <kbd>N</kbd> night · <kbd>G</kbd> geometry · <kbd>←</kbd>/<kbd>→</kbd> previous or next part · <kbd>Esc</kbd> closes a panel.</li>
+          </ul>
+        </div>
+        <div id="pane-terms" role="tabpanel" aria-labelledby="tab-terms" class="pane" hidden>
+          <dl id="glossary" class="glossary"></dl>
+        </div>
+        <div id="pane-about" role="tabpanel" aria-labelledby="tab-about" class="pane" hidden>
+          <p>Wing Atlas is a hands-on guide to what is going on along an airliner wing: the panels that slide, droop, and pop up, why they do it in each phase of flight, and the lights, vents, and fairings people point at from the window seat.</p>
+          <p>The model is drawn live in your browser. Sizes are published figures where they exist and are labeled approximate where they do not. The lift numbers come from a simple teaching model — lift rises with angle of attack, flaps raise the maximum, and past the stall it breaks — not from flight-test data.</p>
+          <p>A few tiny parts (static wicks, vortex generators, the fuel vent) are drawn larger than life so they can be tapped.</p>
+          <p class="fine">Figures are for learning. They are not a flight manual, a maintenance document, or an approved drawing.</p>
+        </div>
         <form method="dialog"><button value="close">Close</button></form>
+      </dialog>
+
+      <dialog id="welcome" aria-labelledby="welcome-title">
+        <p class="eyebrow">Wing field guide</p>
+        <h2 id="welcome-title">Take an airliner wing apart, one piece at a time</h2>
+        <p class="welcome-lede">A wing is not one surface. It is dozens of slats, flaps, spoilers, lights, and fairings, each with a job in a different part of the flight. Orbit a Boeing 737-800 or 787-8, tap anything, and see what it does.</p>
+        <div class="welcome-actions">
+          <button type="button" data-start="overview"><b>Meet the airplane</b><span>Key numbers and how the two wings differ</span></button>
+          <button type="button" data-start="flight"><b>Fly a flight</b><span>Watch the wing reshape from taxi to rollout</span></button>
+          <button type="button" data-start="parts"><b>Browse every part</b><span>From slats to static wicks, grouped by system</span></button>
+        </div>
+        <form method="dialog"><button value="close" class="link">Just let me look around</button></form>
       </dialog>
 
       <p id="live" class="sr" aria-live="polite"></p>

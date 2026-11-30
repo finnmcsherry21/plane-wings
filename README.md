@@ -8,9 +8,15 @@ The model is drawn in the browser with [Three.js](https://threejs.org/). There i
 
 ## Look around
 
+- A short **welcome** on the first visit offers three ways in: meet the airplane, fly a flight, or browse every part. Add `?nowelcome` to the URL to skip it.
+- **About the 737-800 / 787-8** (top right, or the first chip) opens an overview: key numbers and what sets that wing apart from the other type.
+- The **stat strip** above the chips labels everything: phase, angle of attack, speed, altitude, lift coefficient, and lift as a share of maximum takeoff weight. Hover a stat for what it means.
 - **Drag** orbits the wing. **Pinch** zooms the model, not the page. Two fingers pan.
 - The bottom bar is the thumb zone: **737 / 787**, **L / R** (red left, green right), the phase, and **Tools**. The chip row above it jumps to a part.
-- A part card opens as a bottom sheet about half the screen tall. Drag the handle up to read more, or down to close it. The wing stays in view above the card.
+- A part card opens as a bottom sheet about half the screen tall on a phone, or as a side panel on a wide screen. Drag the handle up to read more, or down to close it. The wing stays in view beside or above the card. Each card ends with related parts and previous/next buttons, and a part that is only on the other airplane offers a one-tap switch.
+- The phase panel explains what the wing is doing in that phase and why, with a live line such as `Flaps 12° · Slats mid · Gear down`.
+- The tools panel says what each tool shows, and a **legend** above the bar explains the layers that are switched on.
+- **?** opens help in three tabs: how to use the guide, a glossary of the terms the cards use, and notes on how the model is built.
 - **737-800 / 787-8** changes sweep, span, tip, engine, and which devices exist. The 737 has Krueger flaps and a split-scimitar winglet. The 787 has a raked tip, a flaperon, chevrons, and fuel jettison.
 - **Tap a part**, or open **Parts** and pick from the list. The list is the reliable path on a phone. Each card says what the part is, what it does, when it moves, an approximate size, and a field note.
 - The **phase** slider runs taxi, takeoff, climb, cruise, approach, and landing rollout. Flaps, slats, spoilers, gear, and the thrust reverser follow.
@@ -22,7 +28,7 @@ The model is drawn in the browser with [Three.js](https://threejs.org/). There i
 - **Cutaway** ghosts the upper skin so the fuel volume can be seen.
 - **Night** dims the hangar. Strobes double-flash. Landing, turnoff, logo, and inspection lights follow the phase.
 
-Keys, if you have them: `1`–`6` jump phases, `L` / `R` pick a side, `N` toggles night, `G` toggles geometry, `Esc` closes a panel.
+Keys, if you have them: `1`–`6` jump phases, `L` / `R` pick a side, `N` toggles night, `G` toggles geometry, `←` / `→` step through parts, `Esc` closes a panel.
 
 ## Run it locally
 
