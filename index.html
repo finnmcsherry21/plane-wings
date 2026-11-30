@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#07090e" />
     <meta
       name="description"
@@ -33,10 +33,7 @@
             <h1>Wing Atlas</h1>
           </div>
         </div>
-        <div class="top-actions">
-          <button type="button" id="night" class="ghost" aria-pressed="false">Night</button>
-          <button type="button" id="help-open" class="ghost icon-btn" aria-label="How to use this guide">?</button>
-        </div>
+        <button type="button" id="help-open" class="ghost icon-btn" aria-label="How to use this guide">?</button>
       </header>
 
       <div class="stage">
@@ -49,40 +46,17 @@
         <div id="stall-banner" class="banner" hidden>Stall — upper flow has separated and lift is falling off</div>
         <p id="hint" class="hint">Drag to orbit · pinch to zoom · tap any part</p>
 
-        <div class="float-controls">
-          <div class="seg" role="group" aria-label="Airplane">
-            <button type="button" data-model="b738" aria-pressed="true">737-800</button>
-            <button type="button" data-model="b788" aria-pressed="false">787-8</button>
-          </div>
-          <div class="seg" role="group" aria-label="Wing side">
-            <button type="button" data-side="left" aria-pressed="false"><i class="dot red"></i>Left</button>
-            <button type="button" data-side="right" aria-pressed="true"><i class="dot green"></i>Right</button>
-          </div>
-        </div>
-
         <aside id="geo-card" hidden>
           <canvas id="geo-canvas" width="180" height="104" aria-hidden="true"></canvas>
           <dl id="geo-stats"></dl>
         </aside>
       </div>
 
-      <p id="readout" class="readout" aria-live="polite"></p>
-
-      <div class="dock">
-        <div class="tools" role="toolbar" aria-label="View tools">
-          <button type="button" data-tool="parts" aria-pressed="false">Parts</button>
-          <button type="button" data-tool="cutaway" aria-pressed="false">Cutaway</button>
-          <button type="button" data-tool="geometry" aria-pressed="false">Geometry</button>
-          <button type="button" data-tool="pressure" aria-pressed="false">Pressure</button>
-          <button type="button" data-tool="flow" aria-pressed="true">Airflow</button>
-          <button type="button" data-tool="airfoil" aria-pressed="false">Airfoil</button>
-          <button type="button" data-tool="stall" aria-pressed="false">Stall</button>
-        </div>
-        <div class="phase">
-          <div class="phase-head">
-            <span id="phase-name">Takeoff</span>
-            <span id="phase-note">Surfaces follow the phase</span>
-          </div>
+      <div class="dock" id="dock">
+        <p id="readout" class="readout" aria-live="polite"></p>
+        <div id="chips" class="chips" role="listbox" aria-label="Quick part list"></div>
+        <div id="phase-panel" class="drawer" hidden>
+          <p id="phase-note" class="drawer-note">Surfaces follow the phase. Drag the slider or tap a stop.</p>
           <input id="phase" type="range" min="0" max="5" step="0.01" value="1" aria-label="Flight phase, from taxi to landing rollout" />
           <div class="ticks" role="group" aria-label="Jump to a phase">
             <button type="button" data-phase="0">Taxi</button>
@@ -93,11 +67,33 @@
             <button type="button" data-phase="5">Rollout</button>
           </div>
         </div>
+        <div id="tools-panel" class="drawer tools" role="toolbar" aria-label="View tools" hidden>
+          <button type="button" data-tool="parts" aria-pressed="false">Parts</button>
+          <button type="button" data-tool="cutaway" aria-pressed="false">Cutaway</button>
+          <button type="button" data-tool="geometry" aria-pressed="false">Geometry</button>
+          <button type="button" data-tool="pressure" aria-pressed="false">Pressure</button>
+          <button type="button" data-tool="flow" aria-pressed="true">Airflow</button>
+          <button type="button" data-tool="airfoil" aria-pressed="false">Airfoil</button>
+          <button type="button" data-tool="stall" aria-pressed="false">Stall</button>
+          <button type="button" id="night" aria-pressed="false">Night</button>
+        </div>
+        <div class="bar" role="toolbar" aria-label="Airplane and panels">
+          <div class="seg" role="group" aria-label="Airplane">
+            <button type="button" data-model="b738" aria-pressed="true">737</button>
+            <button type="button" data-model="b788" aria-pressed="false">787</button>
+          </div>
+          <div class="seg" role="group" aria-label="Wing side">
+            <button type="button" data-side="left" aria-pressed="false" aria-label="Left wing, red nav light"><i class="dot red"></i>L</button>
+            <button type="button" data-side="right" aria-pressed="true" aria-label="Right wing, green nav light"><i class="dot green"></i>R</button>
+          </div>
+          <button type="button" id="phase-toggle" aria-expanded="false" aria-controls="phase-panel">Takeoff</button>
+          <button type="button" id="tools-toggle" aria-expanded="false" aria-controls="tools-panel">Tools</button>
+        </div>
       </div>
 
       <section id="sheet" class="sheet" hidden aria-labelledby="sheet-title">
         <header class="sheet-bar">
-          <span class="grab" aria-hidden="true"></span>
+          <button type="button" class="grab-btn" aria-label="Drag up to expand, down to close"><span class="grab"></span></button>
           <button type="button" class="close" data-close="sheet">Close</button>
         </header>
         <div id="sheet-body" class="sheet-body"></div>
@@ -105,7 +101,8 @@
 
       <section id="parts-sheet" class="sheet" hidden aria-labelledby="parts-title">
         <header class="sheet-bar">
-          <h2 id="parts-title">Parts</h2>
+          <button type="button" class="grab-btn" aria-label="Drag up to expand, down to close"><span class="grab"></span></button>
+          <h2 id="parts-title" class="sr">Parts</h2>
           <button type="button" class="close" data-close="parts-sheet">Close</button>
         </header>
         <label class="filter">
@@ -117,7 +114,8 @@
 
       <section id="lab-sheet" class="sheet" hidden aria-labelledby="lab-title">
         <header class="sheet-bar">
-          <h2 id="lab-title">Airfoil lab</h2>
+          <button type="button" class="grab-btn" aria-label="Drag up to expand, down to close"><span class="grab"></span></button>
+          <h2 id="lab-title" class="sr">Airfoil lab</h2>
           <button type="button" class="close" data-close="lab-sheet">Close</button>
         </header>
         <div class="sheet-body">
@@ -140,8 +138,8 @@
         <h2>How to look at a wing</h2>
         <ul>
           <li>One finger orbits. Pinch, or the scroll wheel, zooms. Two fingers pan.</li>
-          <li>Tap a part, or open Parts and pick from the list. The list is the reliable way on a small screen.</li>
-          <li>The phase slider moves flaps, slats, Krueger flaps, spoilers, gear, and the reverser the way a flight roughly does.</li>
+          <li>Tap a part, or flick the chip row along the bottom. Drag the card up to read more, or down to put it away.</li>
+          <li>Takeoff, on the bottom bar, opens the phase slider. Tools opens airflow, stall, night, and the rest.</li>
           <li>Airflow draws streamlines, tip vortices, and a lift arrow. Pressure tints low pressure blue and high pressure amber.</li>
           <li>Geometry labels span, sweep, dihedral, chords, taper, and aspect ratio, and draws the airfoil with its camber line.</li>
           <li>Stall forces the angle of attack past the break so the upper flow lets go.</li>

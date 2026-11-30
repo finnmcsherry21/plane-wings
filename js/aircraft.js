@@ -228,9 +228,22 @@ export function createAircraft(spec) {
     mesh.userData.partId = id;
     remember(id, mesh.material);
     pickables.push(mesh);
+    if (mesh.geometry) {
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      const radius = mesh.geometry.boundingSphere?.radius || 0;
+      const minHot = Math.max(0.85, spec.semi * 0.045);
+      if (radius > 0 && radius < minHot) proxy = Math.max(proxy, minHot);
+      if (!labelAnchors[id] && !mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      if (!labelAnchors[id] && mesh.geometry.boundingBox) {
+        const mark = new THREE.Object3D();
+        mesh.geometry.boundingBox.getCenter(mark.position);
+        mesh.add(mark);
+        labelAnchors[id] = mark;
+      }
+    }
     if (proxy > 0) {
       const hit = new THREE.Mesh(
-        new THREE.SphereGeometry(proxy, 8, 6),
+        new THREE.SphereGeometry(proxy, 10, 8),
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
       );
       hit.userData.partId = id;
@@ -1017,6 +1030,13 @@ export function createAircraft(spec) {
     panels.dispose();
   }
 
+  function focusOf(id) {
+    const mark = labelAnchors[id];
+    if (!mark) return null;
+    root.updateMatrixWorld(true);
+    return mark.getWorldPosition(new THREE.Vector3());
+  }
+
   return {
     object: root,
     pitch,
@@ -1027,6 +1047,7 @@ export function createAircraft(spec) {
     highlight,
     update,
     sampleWorld,
+    focusOf,
     spec,
     dispose,
   };

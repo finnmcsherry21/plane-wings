@@ -8,8 +8,9 @@ The model is drawn in the browser with [Three.js](https://threejs.org/). There i
 
 ## Look around
 
-- **Drag** orbits the wing. **Pinch** or the scroll wheel zooms. Two fingers pan.
-- **Left / Right** swaps the wing and the navigation light: red on the left, green on the right.
+- **Drag** orbits the wing. **Pinch** zooms the model, not the page. Two fingers pan.
+- The bottom bar is the thumb zone: **737 / 787**, **L / R** (red left, green right), the phase, and **Tools**. The chip row above it jumps to a part.
+- A part card opens as a bottom sheet about half the screen tall. Drag the handle up to read more, or down to close it. The wing stays in view above the card.
 - **737-800 / 787-8** changes sweep, span, tip, engine, and which devices exist. The 737 has Krueger flaps and a split-scimitar winglet. The 787 has a raked tip, a flaperon, chevrons, and fuel jettison.
 - **Tap a part**, or open **Parts** and pick from the list. The list is the reliable path on a phone. Each card says what the part is, what it does, when it moves, an approximate size, and a field note.
 - The **phase** slider runs taxi, takeoff, climb, cruise, approach, and landing rollout. Flaps, slats, spoilers, gear, and the thrust reverser follow.

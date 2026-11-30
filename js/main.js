@@ -134,38 +134,89 @@ function makeGrid() {
   return tex;
 }
 
+const focusTmp = new THREE.Vector3();
+let focusWorld = null;
+
 function resize() {
   const w = canvas.clientWidth || window.innerWidth;
   const h = canvas.clientHeight || window.innerHeight;
-  const dpr = Math.min(window.devicePixelRatio || 1, w < 800 ? 1.5 : 2);
+  const phone = Math.min(w, h) <= 500 || w <= 932;
+  const dpr = Math.min(window.devicePixelRatio || 1, phone ? 1.5 : 2);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
   camera.aspect = w / Math.max(1, h);
-  camera.fov = w < 820 ? 50 : 36;
+  const landscape = w > h;
+  camera.fov = w < 900 ? (landscape ? 42 : 48) : 36;
+  camera.updateProjectionMatrix();
+}
+
+function visibleBand() {
+  const header = document.querySelector(".top")?.getBoundingClientRect();
+  const dock = $("dock")?.getBoundingClientRect();
+  const sheet = [...document.querySelectorAll(".sheet")].find((el) => !el.hidden);
+  const top = (header?.bottom || 0) + 4;
+  const sheetTop = sheet ? sheet.getBoundingClientRect().top : Infinity;
+  const dockTop = dock ? dock.top : window.innerHeight;
+  const bottom = Math.min(dockTop, sheetTop) - 6;
+  return { top, bottom, height: Math.max(64, bottom - top) };
+}
+
+function aimIntoBand() {
+  const band = visibleBand();
+  const goal = (band.top + band.bottom) / 2;
+  const mid = window.innerHeight / 2;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  camera.setViewOffset(w, h, 0, mid - goal, w, h);
   camera.updateProjectionMatrix();
 }
 
 function frameCamera(spec, side, reset) {
   const sign = side === "left" ? -1 : 1;
   const s = spec.semi;
-  const narrow = window.innerWidth < 820;
-  controls.minDistance = s * 0.28;
-  controls.maxDistance = s * 3.4;
-  if (reset) {
-    controls.target.set(sign * s * 0.46, spec.rootY + 0.15, -s * 0.32);
-    camera.position.set(
-      sign * s * (narrow ? 0.7 : 0.22),
-      spec.rootY + s * (narrow ? 0.42 : 0.36),
-      s * (narrow ? 1.55 : 0.92),
-    );
-  }
-  controls.update();
+  controls.minDistance = s * 0.35;
+  controls.maxDistance = s * 4.2;
   const belly = spec.fuseY - spec.fuseR;
   const wheels = spec.rootY - spec.gearLen - 0.6;
   floor.position.y = Math.min(belly, wheels) - 0.45;
   floor.scale.setScalar(s * 2.4);
   floor.position.x = sign * s * 0.35;
   floor.position.z = -s * 0.1;
+  if (!reset) {
+    controls.update();
+    return;
+  }
+  resize();
+  const aspect = Math.max(0.2, camera.aspect);
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+  const band = visibleBand();
+  const span = s * 1.35;
+  const distW = span / 2 / Math.tan(hFov / 2) / 0.82;
+  const bandFrac = Math.max(0.28, band.height / window.innerHeight);
+  const distH = (spec.rootChord * 1.1) / Math.tan(vFov / 2) / bandFrac;
+  const dist = Math.max(distW, distH * 0.72, s * 0.9);
+  const target = new THREE.Vector3(sign * s * 0.46, spec.rootY + 0.15, -s * 0.28);
+  const landscape = window.innerWidth > window.innerHeight;
+  const dir = new THREE.Vector3(sign * (landscape ? 0.15 : 0.42), landscape ? 0.22 : 0.3, 1).normalize();
+  controls.target.copy(target);
+  camera.position.copy(target).addScaledVector(dir, dist);
+  aimIntoBand();
+  controls.update();
+}
+
+function revealSelection(worldPoint) {
+  if (!worldPoint || !aircraft) return;
+  frameCamera(aircraft.spec, state.side, true);
+  const dist = camera.position.distanceTo(controls.target);
+  const sign = state.side === "left" ? -1 : 1;
+  const blend = worldPoint.clone().lerp(controls.target, 0.45);
+  blend.x = sign * Math.abs(blend.x);
+  const offset = camera.position.clone().sub(controls.target).normalize().multiplyScalar(dist);
+  controls.target.copy(blend);
+  camera.position.copy(blend).add(offset);
+  aimIntoBand();
+  controls.update();
 }
 
 function mount(id) {
@@ -177,6 +228,8 @@ function mount(id) {
   scene.add(aircraft.object);
   aircraft.setSide(state.side);
   flowKey = "";
+  renderChips();
+  syncChrome();
   frameCamera(aircraft.spec, state.side, true);
   renderGeo();
   renderParts($("parts-filter").value);
@@ -355,7 +408,8 @@ function renderReadout(sample) {
   const a = sample.aero;
   const mach = a.mach > 0.4 ? `  ·  M${a.mach.toFixed(2)}` : "";
   $("readout").textContent = `${sample.phase.name}  ·  α ${sample.aoa.toFixed(1)}°  ·  ${Math.round(sample.ktas)} kt${mach}  ·  CL ${a.cl.toFixed(2)}  ·  L ${(a.lift / 1000).toFixed(0)} kN`;
-  $("phase-name").textContent = sample.phase.name;
+  const phaseBtn = $("phase-toggle");
+  if (phaseBtn) phaseBtn.textContent = sample.phase.name;
   $("stall-banner").hidden = !a.stalled;
   const ticks = document.querySelectorAll(".ticks button");
   ticks.forEach((btn) => {
@@ -498,6 +552,73 @@ function renderGeo() {
   }
 }
 
+const SHORT = {
+  wing: "Wing",
+  slat: "Slats",
+  krueger: "Krueger",
+  "flap-in": "Inboard flap",
+  "flap-out": "Outboard flap",
+  flaperon: "Flaperon",
+  aileron: "Aileron",
+  "spoiler-flight": "Flight spoilers",
+  "spoiler-ground": "Ground spoilers",
+  winglet: "Wingtip",
+  nacelle: "Nacelle",
+  fan: "Fan",
+  pylon: "Pylon",
+  chevron: "Chevrons",
+  reverser: "Reverser",
+  fuel: "Fuel",
+  "fuel-vent": "Fuel vent",
+  "fuel-dump": "Fuel dump",
+  "nav-light": "Nav light",
+  strobe: "Strobe",
+  "logo-light": "Logo light",
+  "landing-light": "Landing lights",
+  "turnoff-light": "Turnoff lights",
+  "inspect-light": "Inspection light",
+  "static-wick": "Static wicks",
+  "vortex-gen": "Vortex generators",
+  "antenna-vhf": "VHF antenna",
+  "antenna-gps": "GPS antenna",
+  pitot: "Pitot",
+  canoe: "Canoes",
+  "root-fairing": "Root fairing",
+  "gear-bay": "Gear bay",
+  beacon: "Beacon",
+  fuselage: "Fuselage",
+};
+
+function renderChips() {
+  const row = $("chips");
+  if (!row || !aircraft) return;
+  const spec = aircraft.spec;
+  row.innerHTML = "";
+  for (const group of GROUPS) {
+    for (const id of group.ids) {
+      if (!spec.has.includes(id)) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.part = id;
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", String(state.part === id));
+      btn.textContent = SHORT[id] || partName(id, spec);
+      btn.addEventListener("click", () => selectPart(id));
+      row.appendChild(btn);
+    }
+  }
+}
+
+function markChip(id) {
+  const row = $("chips");
+  if (!row) return;
+  for (const btn of row.querySelectorAll("button")) {
+    const on = btn.dataset.part === id;
+    btn.setAttribute("aria-selected", String(on));
+    if (on) btn.scrollIntoView({ inline: "center", block: "nearest" });
+  }
+}
+
 function renderParts(filter = "") {
   const q = filter.trim().toLowerCase();
   const spec = aircraft.spec;
@@ -523,12 +644,15 @@ function renderParts(filter = "") {
   }
 }
 
-function selectPart(id, open = true) {
+function selectPart(id, open = true, point = null) {
   state.part = id;
   aircraft.highlight(id);
+  markChip(id);
   const info = article(id, aircraft.spec);
   if (!info) return;
   if (id === "fuel") setToggle("cutaway", true);
+  aircraft.object.updateMatrixWorld(true);
+  focusWorld = point || aircraft.focusOf(id);
   $("sheet-body").innerHTML = `
     <p class="kicker">${info.kicker}</p>
     ${info.fitted ? "" : `<p class="unfitted">Not installed on the ${aircraft.spec.name}</p>`}
@@ -539,21 +663,70 @@ function selectPart(id, open = true) {
     <h4>Approximate size</h4><p>${info.size}</p>
     <aside class="fact"><strong>Field note</strong><p>${info.fact}</p></aside>
     <p class="fine">${info.footnote}</p>`;
-  $("pick-tag").textContent = info.name;
   $("live").textContent = `${info.name}. ${info.lede}`;
-  if (open) openSheet("sheet");
+  if (open) {
+    openSheet("sheet");
+    requestAnimationFrame(() => revealSelection(focusWorld));
+  }
+}
+
+function sheetRestHeight() {
+  const chrome = $("dock")?.offsetHeight || 0;
+  const cap = window.innerHeight * 0.45;
+  const room = window.innerHeight - chrome - 72;
+  return Math.max(160, Math.min(cap, room));
 }
 
 function openSheet(id) {
-  for (const el of ["sheet", "parts-sheet", "lab-sheet"]) $(el).hidden = el !== id;
-  document.querySelector('[data-tool="parts"]').setAttribute("aria-pressed", String(id === "parts-sheet"));
-  document.querySelector('[data-tool="airfoil"]').setAttribute("aria-pressed", String(id === "lab-sheet"));
+  $("hint")?.classList.add("hide");
+  setDrawer(null);
+  for (const el of ["sheet", "parts-sheet", "lab-sheet"]) {
+    const node = $(el);
+    const on = el === id;
+    node.hidden = !on;
+    if (on) {
+      node.classList.remove("expanded");
+      node.style.height = `${sheetRestHeight()}px`;
+      node.style.maxHeight = "45dvh";
+    }
+  }
+  const partsBtn = document.querySelector('[data-tool="parts"]');
+  const airBtn = document.querySelector('[data-tool="airfoil"]');
+  if (partsBtn) partsBtn.setAttribute("aria-pressed", String(id === "parts-sheet"));
+  if (airBtn) airBtn.setAttribute("aria-pressed", String(id === "lab-sheet"));
+  syncChrome();
 }
 
 function closeSheets() {
-  for (const el of ["sheet", "parts-sheet", "lab-sheet"]) $(el).hidden = true;
-  document.querySelector('[data-tool="parts"]').setAttribute("aria-pressed", "false");
-  document.querySelector('[data-tool="airfoil"]').setAttribute("aria-pressed", "false");
+  for (const el of ["sheet", "parts-sheet", "lab-sheet"]) {
+    const node = $(el);
+    node.hidden = true;
+    node.style.height = "";
+    node.classList.remove("expanded");
+  }
+  document.querySelector('[data-tool="parts"]')?.setAttribute("aria-pressed", "false");
+  document.querySelector('[data-tool="airfoil"]')?.setAttribute("aria-pressed", "false");
+  syncChrome();
+  if (aircraft) frameCamera(aircraft.spec, state.side, true);
+}
+
+function syncChrome() {
+  const dock = $("dock");
+  if (!dock) return;
+  document.documentElement.style.setProperty("--chrome", `${dock.offsetHeight}px`);
+}
+
+function setDrawer(which) {
+  const phase = $("phase-panel");
+  const tools = $("tools-panel");
+  if (phase) phase.hidden = which !== "phase";
+  if (tools) tools.hidden = which !== "tools";
+  $("phase-toggle")?.setAttribute("aria-expanded", String(which === "phase"));
+  $("tools-toggle")?.setAttribute("aria-expanded", String(which === "tools"));
+  syncChrome();
+  const open = [...document.querySelectorAll(".sheet")].find((el) => !el.hidden);
+  if (open && !open.classList.contains("expanded")) open.style.height = `${sheetRestHeight()}px`;
+  if (focusWorld && $("sheet") && !$("sheet").hidden) revealSelection(focusWorld);
 }
 
 function setToggle(name, value) {
@@ -652,7 +825,69 @@ function boot() {
   };
 }
 
-window.addEventListener("resize", resize);
+function bindSheetDrag(sheet) {
+  const handle = sheet.querySelector(".sheet-bar");
+  if (!handle) return;
+  let dragging = false;
+  let startY = 0;
+  let startH = 0;
+  const maxH = () => Math.min(window.innerHeight * 0.78, window.innerHeight - 64);
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".close")) return;
+    dragging = true;
+    startY = e.clientY;
+    startH = sheet.getBoundingClientRect().height;
+    handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const next = Math.max(96, Math.min(maxH(), startH + (startY - e.clientY)));
+    sheet.style.maxHeight = "none";
+    sheet.style.height = `${next}px`;
+  });
+  const finish = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    const dy = e.clientY - startY;
+    const h = sheet.getBoundingClientRect().height;
+    if (dy > 64 || h < 120) {
+      closeSheets();
+      return;
+    }
+    if (dy < -36) {
+      sheet.classList.add("expanded");
+      sheet.style.height = `${maxH()}px`;
+    } else {
+      sheet.classList.remove("expanded");
+      sheet.style.maxHeight = "45dvh";
+      sheet.style.height = `${sheetRestHeight()}px`;
+      if (focusWorld && sheet.id === "sheet") revealSelection(focusWorld);
+    }
+  };
+  handle.addEventListener("pointerup", finish);
+  handle.addEventListener("pointercancel", finish);
+}
+
+window.addEventListener("resize", () => {
+  resize();
+  syncChrome();
+  if (!aircraft) return;
+  frameCamera(aircraft.spec, state.side, true);
+  const open = [...document.querySelectorAll(".sheet")].find((el) => !el.hidden);
+  if (open && !open.classList.contains("expanded")) open.style.height = `${sheetRestHeight()}px`;
+  if (focusWorld && $("sheet") && !$("sheet").hidden) revealSelection(focusWorld);
+});
+
+document.addEventListener(
+  "touchmove",
+  (e) => {
+    if (e.target.closest(".chips, .sheet-body, .drawer, dialog, .list, #geo-card")) return;
+    if (e.target.closest("input, textarea")) return;
+    e.preventDefault();
+  },
+  { passive: false },
+);
+document.addEventListener("gesturestart", (e) => e.preventDefault());
 const hideHint = () => $("hint").classList.add("hide");
 canvas.addEventListener("pointerdown", hideHint, { once: true });
 setTimeout(hideHint, 7000);
@@ -674,7 +909,7 @@ canvas.addEventListener("pointerup", (e) => {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects(aircraft.pickables, false);
-    if (hits[0]?.object.userData.partId) selectPart(hits[0].object.userData.partId);
+    if (hits[0]?.object.userData.partId) selectPart(hits[0].object.userData.partId, true, hits[0].point.clone());
   }
   down = null;
 });
@@ -728,6 +963,14 @@ document.querySelectorAll("[data-phase]").forEach((btn) => {
   btn.addEventListener("click", () => applyPhase(Number(btn.dataset.phase), false));
 });
 $("night").addEventListener("click", () => setToggle("night", !state.night));
+$("phase-toggle").addEventListener("click", () => {
+  setDrawer($("phase-panel").hidden ? "phase" : null);
+});
+$("tools-toggle").addEventListener("click", () => {
+  setDrawer($("tools-panel").hidden ? "tools" : null);
+});
+for (const id of ["sheet", "parts-sheet", "lab-sheet"]) bindSheetDrag($(id));
+syncChrome();
 document.querySelectorAll("[data-close]").forEach((btn) => {
   btn.addEventListener("click", () => {
     $(btn.dataset.close).hidden = true;
